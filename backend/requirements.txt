@@ -1,0 +1,9 @@
+numpy>=1.24
+matplotlib>=3.7
+Pillow>=10.0
+fastapi>=0.110
+uvicorn[standard]>=0.27
+pytest>=7.4
+
+# Optional, only needed for nist_check.py:
+# nistrng>=1.3

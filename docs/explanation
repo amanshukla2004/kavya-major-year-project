@@ -1,0 +1,97 @@
+# Reversible Data Hiding in the Encrypted Domain (GRDH-ED)
+
+This document provides a clear, high-level explanation of the research paper: *"A General Framework for Reversible Data Hiding in the Encrypted Domain with Multiple Data Hiders Based on Secret Sharing and Hamming Code"*.
+
+## What Problem Does This Solve?
+In modern cloud computing (especially for sensitive data like medical records), you often want to store data on multiple servers for safety, but you don't want those servers to be able to read the data. 
+
+Furthermore, you might want to attach secret information (like billing details or patient IDs) *directly into* an encrypted medical image (like an X-Ray) so they don't get separated. However, you must be able to recover both the **exact original image** and the **exact secret data** without any corruption (lossless recovery).
+
+This paper proposes a mathematical framework to achieve exactly this, using **Shamir's Secret Sharing** and **(7,4) Hamming Error Correction Codes**.
+
+---
+
+## Visualizing the Flow
+
+Here is a visual representation of how data flows from the owners, to the cloud servers (Data Hiders), and finally to the Receiver.
+
+```mermaid
+flowchart TD
+    subgraph Senders [Data Owners]
+        direction TB
+        img[Cover Image] --> prep[Hamming Preprocessing]
+        prep --> shareImg[Polynomial Secret Sharing]
+        shareImg --> c1[CShare 1]
+        shareImg --> c2[CShare 2]
+        shareImg --> c3[CShare n...]
+
+        sec[Secret Data] --> shareSec[Polynomial Secret Sharing]
+        shareSec --> d1[DShare 1]
+        shareSec --> d2[DShare 2]
+        shareSec --> d3[DShare n...]
+    end
+
+    subgraph Servers [Cloud Servers]
+        direction TB
+        h1((Data Hider 1))
+        h2((Data Hider 2))
+        hn((Data Hider n))
+
+        c1 --> h1
+        d1 --> h1
+        h1 -- Addition --> m1[Marked Share 1]
+
+        c2 --> h2
+        d2 --> h2
+        h2 -- Addition --> m2[Marked Share 2]
+
+        c3 -.-> hn
+        d3 -.-> hn
+        hn -- Addition -.-> mn[Marked Share n]
+    end
+
+    subgraph ReceiverNode [Receiver]
+        direction TB
+        collect[Collect k Marked Shares]
+        m1 --> collect
+        m2 --> collect
+        mn -.-> collect
+        
+        collect --> recon[Lagrange Reconstruction]
+        recon --> sep{Hamming Error Correction}
+        
+        sep -- Fix 1-bit Error --> outImg[Lossless Cover Image]
+        sep -- Error Syndrome Index --> outSec[Lossless Secret Data]
+    end
+```
+
+---
+
+## How It Works (Step-by-Step)
+
+### 1. Image Owner (The Hospital)
+The owner of the image wants to securely share it across $n$ servers.
+* **Preprocessing:** They convert the 8-bit image pixels into 7-bit values and map them to the nearest **(7,4) Hamming Codeword**.
+* **Secret Sharing:** They use a mathematical concept called *Shamir's Secret Sharing* to split the image into $n$ separate, encrypted pieces called **CShares** (Cover Shares). You need at least $k$ pieces to rebuild the original.
+
+### 2. Secret Data Owner (The Patient)
+The patient has private text data (like a reimbursement request) they want to embed inside the encrypted image.
+* **Secret Sharing:** They group their text into 3-bit units and use those bits to dictate the coefficients of a polynomial equation. 
+* This splits the secret text into $n$ separate, encrypted pieces called **DShares** (Data Shares).
+
+### 3. Data Hiders (The Cloud Servers)
+There are $n$ independent cloud servers. 
+* Each server receives exactly one `CShare` and one `DShare`.
+* The server acts as a "Data Hider" by mathematically adding the `DShare` directly into the `CShare` using Galois Field $GF(2^8)$ arithmetic (a fast XOR operation).
+* The result is a **Marked Share** (`MShare`). The server stores this, completely blind to what the actual image or text is.
+
+### 4. The Receiver (The Insurance Institution)
+The receiver wants to process the claim. 
+* Because this is a $(k, n)$ threshold scheme, they only need to download $k$ out of the $n$ Marked Shares (providing fault tolerance if a server goes offline).
+* **Polynomial Reconstruction:** They use *Lagrange Interpolation* to reconstruct the original combined mathematical equation.
+* **The Magic of Hamming Codes:** Because the `DShare` was mathematically added to a perfect `CShare` Hamming Codeword, it introduces exactly a **1-bit error**. 
+* The receiver runs a Hamming error-correction check. The specific location of the error reveals the **Secret Data**. Fixing the error reveals the perfect **Cover Image**.
+
+> [!TIP]
+> **Why is this a breakthrough?**
+> Earlier methods would permanently distort the image, or if one server was hacked, the secret data was lost. This framework guarantees that even if $k-1$ servers are hacked, the data remains completely secure, and you can always losslessly recover 100% of the image and the secret text.
